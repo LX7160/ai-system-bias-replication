@@ -23,8 +23,9 @@ A second study from my systematic review is still under consideration. The curre
 ## Files
 
 - [Fall 2026 progress report](fall-2026/report/report.pdf)
-- [Code and instructions](fall-2026/)
-- [Result tables](fall-2026/tables/)
+- [Analysis code](fall-2026/code/)
+- [Analysis results](fall-2026/results/)
+- [Summary tables](fall-2026/tables/)
 
 ## Original Study
 
