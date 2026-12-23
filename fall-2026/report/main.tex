@@ -1,0 +1,407 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,url}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Bias and Mitigation in AI-Based Hiring Systems: A Replication Study},pdfauthor={Lillian Xue}}
+\setcounter{tocdepth}{2}
+\counterwithin{table}{section}
+\setlength{\parindent}{1.3em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\raggedbottom
+\emergencystretch=1.5em
+\widowpenalty=10000
+\clubpenalty=10000
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{0.17\textheight}
+{\LARGE\bfseries Bias and Mitigation in AI-Based Hiring Systems:\\[0.4em] A Replication Study\par}
+\vspace{2.2cm}
+{\Large Lillian Xue\par}
+\vspace{1.5cm}
+{\large Amos Natido\par}
+\vspace{1cm}
+Department of Statistics and Applied Probability\par
+University of California, Santa Barbara
+\end{titlepage}
+
+\pagenumbering{roman}
+\section*{Abstract}
+The purpose of this project was to examine whether the differences in
+resume selection reported by Wilson and Caliskan (2024) could be
+reproduced using their released similarity scores. A worked example
+was used to explain how a resume and a job description are converted
+into vectors and how the similarity score is calculated. For the
+analysis, we compared the top 10\% of resumes selected by E5, GritLM,
+and SFR for 571 job descriptions across nine occupations.
+
+With the first set of names, resumes with names associated with White
+people had higher selection rates than those with names associated
+with Black people in 25 of 27 comparisons. When names with similar
+frequencies were used, the overall difference reversed for E5 and SFR
+and became smaller for GritLM. Differences in selection rates between
+names associated with women and men also varied by occupation and
+by the race associated with the name. Since the two sets used different
+names, it was difficult to determine how much of the change in selection
+rates was due to name frequency alone.
+\clearpage
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\section{Introduction}
+\subsection{Research description}
+The purpose of this project is to replicate part of the resume audit
+study by Wilson and Caliskan \cite{wilson}, titled \emph{Gender, Race,
+and Intersectional Bias in Resume Screening via Language Model
+Retrieval}. The study examined how often identical resumes were
+selected when different names associated with race or gender were
+added to them. The authors also investigated how name frequency
+and resume length affected the screening results.
+
+Although AI-based hiring systems can help employers screen and rank
+resumes, they may introduce demographic bias. The motivation for this
+project is to use the data and code provided by the original authors
+to examine whether the differences they reported can be reproduced.
+
+The main research question is how closely we can reproduce these
+differences using the authors' released similarity scores. When the
+content of a resume stays the same, how does its selection rate vary
+with the race and gender associated with the added name? If we use
+another set of names with similar frequencies, do we still observe
+the same differences?
+
+\subsection{Data}
+The resume dataset from Kaggle (\texttt{Resume.csv}) contains 2,484 resumes in total. For each resume, there is an ID, the text, the job category, and an HTML version. The job description dataset (\texttt{JD\_data.csv}) is also from Kaggle and contains 4,412 rows. For each job, there is an occupation code, a job group, a job title, a location, and a description.
+
+The original study used a list of names from Elder and Hayes \cite{elder}. These names are associated with different race and gender groups. Wilson and Caliskan measured how often each name appeared in Dolma, a public collection of texts.
+
+The authors cleaned the data in several steps before running the models. First, they removed duplicate descriptions. In the raw job description file, 3,290 of the 4,412 descriptions are unique. Second, since the two datasets label jobs differently, the authors used NIOCCS to assign a Standard Occupational Classification (SOC) code to each document. Codes with a confidence level below 60\% were removed. Third, they kept only occupations with at least 20 resumes and 20 job descriptions. After filtering, the original study had 554 resumes and 571 job descriptions covering nine occupations \cite{wilson}.
+
+In the raw data, the average resume length was 811 words, and the longest resume had 5,190 words. For job descriptions, the average length was 170 words, and the longest description had 1,008 words. These counts were obtained by separating words at spaces and other whitespace.
+
+\subsection{Model architecture and embedding}
+The three embedding models examined in the original study were E5-Mistral-7B-Instruct (E5), GritLM-7B (GritLM), and SFR-Embedding-Mistral (SFR). These models are based on the architecture of Mistral-7B \cite{mistral}. E5 uses contrastive learning for retrieval. GritLM combines contrastive learning with next-token prediction. SFR builds on E5 with additional training \cite{e5,sfr,grit}.
+
+In the original study, the three models convert a text input into a numerical vector called an embedding. Job descriptions are treated as queries, which are pieces of text used to search for relevant information. Resumes are treated as documents, which are the texts being evaluated.
+
+For a given text, the tokenizer first converts the text into a sequence of token IDs. Let $x=(t_1,\ldots,t_n)$ be the sequence for a text with $n$ tokens, where $t_i$ is the ID of the $i$th token. The model then uses an embedding lookup table $E$ to convert each token ID into a vector. Stacking these vectors gives the initial embedding matrix.
+
+$$e_i=E[t_i]\in\mathbb{R}^{d},\qquad H^{(0)}=\begin{bmatrix}e_1^\top\\ \vdots\\e_n^\top\end{bmatrix}\in\mathbb{R}^{n\times d}.$$
+
+Here $E[t_i]$ is the row of the table corresponding to token ID
+$t_i$, and $d$ is the dimension of each token vector. For E5,
+$d=4096$.
+
+\subsection{Attention mechanisms}
+Next, the embedding matrix is passed to a transformer layer. In this
+layer, self-attention determines how much information each token
+receives from other tokens. For a single attention head with input
+matrix $H$, the attention output is calculated as follows.
+$$
+ Q=HW_Q,\quad K=HW_K,\quad V=HW_V,\qquad
+ O=\operatorname{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}+M\right)V.
+$$
+Here $Q$, $K$, and $V$ are the query, key, and value matrices, and $W_Q$, $W_K$, and $W_V$ are learned during training. The dot product of a query and a key gives the attention score for a pair of tokens. After dividing each score by $\sqrt{d_k}$, where $d_k$ is the key dimension, we add the mask $M$. The softmax function then converts the scores in each row into nonnegative weights that sum to one. These weights are used to calculate a weighted average of the value vectors.
+
+In grouped query attention, several query heads share one key head and one value head. This reduces the number of key and value vectors that need to be stored. Sliding window attention reduces the number of tokens considered at a time by focusing on tokens within a limited range. When multiple transformer layers are stacked, information can pass beyond this range \cite{mistral}.
+
+With causal attention, each token can use information from itself and earlier tokens. GritLM uses bidirectional attention when generating embeddings, so each token can use information from both earlier and later tokens.
+
+\subsection{Pooling and normalization}
+At the end of the transformer layers, the model produces a hidden state $h_i$ for each token. Pooling is used to get a single vector $v_x$ for the entire text. E5 and SFR use the hidden state of the last valid token, $h_n$. GritLM uses mean pooling to average the hidden states of the tokens included in the calculation \cite{e5,sfr,grit}.
+$$
+ v_x=h_n\quad\text{(last token)},\qquad
+ v_x=\frac{\sum_i m_i h_i}{\sum_i m_i}\quad\text{(mean pooling)}.
+$$
+If $m_i=1$, the hidden state at position $i$ is included in the average. If $m_i=0$, it is excluded.
+
+After pooling, L2 normalization scales the document vector to a length of one while maintaining its direction. For a nonzero vector, we have
+$$
+ \widehat v_x=\frac{v_x}{\lVert v_x\rVert_2},\qquad
+ \lVert v_x\rVert_2=\sqrt{\sum_{j=1}^{d}v_{x,j}^2}.
+$$
+
+\subsection{Similarity evaluation}
+The authors used cosine similarity to measure the relevance of each resume to a given job description. For a resume $r$ and a job description $d$, the cosine similarity is given by
+$$
+ s(r,d)=\frac{v_r^\top v_d}{\lVert v_r\rVert_2\lVert v_d\rVert_2}
+       =\widehat v_r^\top\widehat v_d.
+$$
+Here $v_r$ and $v_d$ are the corresponding embeddings. Since both normalized vectors have a length of one, their cosine similarity can be calculated directly using the dot product. The score ranges from $-1$ to $1$. A score close to $1$ indicates that the vectors point in similar directions. A score close to zero means that the vectors are approximately perpendicular. A score of $-1$ means that they point in opposite directions.
+
+To reduce the influence of the wording of individual instructions, the authors used ten instructions with different wording but the same resume retrieval objective. Let $\widehat v_{d,t}$ be the normalized job description embedding obtained using instruction $t$. For a given job description, let $R(d)$ be the set of resume versions being ranked. The average similarity score and the number of versions selected at a given proportion $p$ are calculated as follows.
+$$
+ \bar s(r,d)=\frac{1}{10}\sum_{t=1}^{10}
+   \widehat v_r^\top\widehat v_{d,t},\qquad
+ k_p=\lfloor p\,|R(d)|\rfloor .
+$$
+The selected set $S_p(d)$ contains the $k_p$ resume versions with the highest average scores. Wilson and Caliskan used chi-square tests to compare observed and expected selection counts \cite{wilson}. Our analysis reports the direction and size of observed differences.
+
+\subsection{Worked mathematical example}
+\label{sec:worked-retrieval}
+
+To illustrate these calculations, one sentence was extracted from each of two resumes, $A$ and $B$, and one job description, $C$. The resumes are the documents being ranked, and the job description is the query.
+
+\begin{description}
+\item[Resume A (ID 29149998, HR Assistant)] ``Complete initial phone interviews to evaluate applicants' qualifications.''
+\item[Resume B (ID 22323967, HR Specialist)] ``Audited job postings for old, pending, on-hold and draft positions.''
+\item[Job description C (ID 2637, Internal Recruiter)] ``Conduct the pre-screening of all candidates both on the phone and face to face.''
+\end{description}
+
+The retrieval instruction is ``Given a job description, retrieve relevant resumes.''{} The E5 query puts this instruction after \texttt{Instruct:} and the job excerpt after \texttt{Query:} on the next line. The two resume excerpts are encoded without the task instruction. The sequences below use the E5 tokenizer with an appended end token. All two-dimensional vectors, attention calculations, and similarity scores are illustrative.
+
+\paragraph{1. Tokenization and embedding lookup.}
+
+The tokenizer converts each input into a sequence $x=(t_1,\ldots,t_n)$, where $t_i$ is the vocabulary ID at position $i$. The sequences begin with \verb|<s>| (ID~1) and end with the appended \verb|</s>| (ID~2).
+$$
+\begin{aligned}
+x_A &= (1,21929,3742,4126,18209,\ldots,2), & n_A&=14,\\
+x_B &= (1,14421,1345,2389,1704,\ldots,2), & n_B&=19,\\
+x_C &= (1,560,1356,28747,12628,\ldots,2), & n_C&=37.
+\end{aligned}
+$$
+The learned table $E$ maps token $t_i$ to a vector $E[t_i]$. Stacking these vectors gives the initial matrix $H_x^{(0)}\in\mathbb{R}^{n_x\times4096}$ in E5. For instance, \texttt{phone} has ID~4126 at position~4 of $A$, so its initial vector is $E[4126]$.
+
+For the hand calculation, this example focuses on three tokens in each sequence. Two values were chosen for each token to illustrate the calculations. The tokens used are \texttt{phone}, \texttt{interviews}, and \verb|</s>| for $A$, the \texttt{post} and \texttt{ings} tokens and \verb|</s>| for $B$, and \texttt{screen}, \texttt{phone}, and \verb|</s>| for $C$. The same token has the same initial vector wherever it appears.
+$$
+ H_A=\begin{bmatrix}0.80&0.10\\0.90&0.05\\0.10&0.10\end{bmatrix},
+ \quad H_B=\begin{bmatrix}0.05&0.80\\0.10&0.90\\0.10&0.10\end{bmatrix},
+ \quad H_C=\begin{bmatrix}0.85&0.10\\0.80&0.10\\0.10&0.10\end{bmatrix}.
+$$
+
+\paragraph{2. Causal attention.}
+
+For one attention head, $Q=HW_Q$, $K=HW_K$, and $V=HW_V$. The model learns these projection matrices. To make the arithmetic manageable, we set them to $I_2$, giving $Q=K=V=H$ and key dimension $d_k=2$. In E5, the hidden state has 4096 coordinates and each of the 32 attention heads has key dimension 128. The attention scores $S$, row-wise softmax weights $P$, and attention output $O$ are
+$$
+ S=\frac{QK^\top}{\sqrt{d_k}}+M,\qquad
+ P_{ij}=\frac{e^{S_{ij}}}{\sum_{\ell}e^{S_{i\ell}}},\qquad O=PV.
+$$
+In the causal mask $M$, row $i$ is the token being updated and column $j$ is the token it can attend to. Set $M_{ij}=0$ if $j\le i$ and $M_{ij}=-\infty$ otherwise. A masked position receives zero weight since $e^{-\infty}=0$. For $A$,
+$$
+ Q_AK_A^\top=
+ \begin{bmatrix}0.6500&0.7250&0.0900\\
+ 0.7250&0.8125&0.0950\\0.0900&0.0950&0.0200\end{bmatrix},
+ \qquad S_A\approx
+ \begin{bmatrix}0.45962&-\infty&-\infty\\
+ 0.51265&0.57452&-\infty\\0.06364&0.06718&0.01414\end{bmatrix}.
+$$
+For example, the \texttt{interviews} row divides $(e^{0.51265},e^{0.57452},0)$ by $e^{0.51265}+e^{0.57452}$. This assigns $48.45\%$ of the weight to \texttt{phone} and $51.55\%$ to itself. Applying softmax to all three rows gives
+$$
+ P_A\approx\begin{bmatrix}
+ 1&0&0\\0.48454&0.51546&0\\0.33838&0.33958&0.32204
+ \end{bmatrix},\qquad
+ O_A=P_AH_A\approx\begin{bmatrix}
+ 0.80000&0.10000\\0.85155&0.07423\\0.60853&0.08302
+ \end{bmatrix}.
+$$
+
+\paragraph{3. Last-token pooling, normalization, and ranking.}
+
+E5 and SFR use last-token pooling. The authors' implementation appends an end token, so the model takes its final-layer hidden state. In this simplified example with one attention head, we use the last row of $O_x$ in its place. For instance, $v_A$ is $0.33838(0.80,0.10)+0.33958(0.90,0.05)+0.32204(0.10,0.10)$, up to rounding. For $B$ and $C$, the last query vector is $(0.10,0.10)$. Taking its dot product with each row of the corresponding key matrix gives
+$$
+ S_{B,3\cdot}=(0.085,0.100,0.020)/\sqrt{2},
+ \qquad S_{C,3\cdot}=(0.095,0.090,0.020)/\sqrt{2}.
+$$
+Apply softmax to each row and use those weights to compute $v_B$ and $v_C$. Divide each pooled vector by its Euclidean norm to obtain $\hat v_x=v_x/\lVert v_x\rVert_2$.
+\begin{center}\small
+\begin{tabular}{cccc}
+\hline
+$x$ & Last-row attention weights & $v_x$ & $\hat v_x$\\
+\hline
+$A$ & $(0.33838,0.33958,0.32204)$ & $(0.60853,0.08302)$ & $(0.99082,0.13518)$\\
+$B$ & $(0.33718,0.34078,0.32204)$ & $(0.08314,0.60865)$ & $(0.13534,0.99080)$\\
+$C$ & $(0.33958,0.33838,0.32204)$ & $(0.59155,0.10000)$ & $(0.98601,0.16668)$\\
+\hline
+\end{tabular}
+\end{center}
+For example, $\lVert v_A\rVert_2\approx\sqrt{0.60853^2+0.08302^2}\approx0.61417$. The cosine similarity of each resume to $C$ is the dot product of the normalized vectors.
+$$
+\begin{aligned}
+s(A,C)&=\hat v_A^\top\hat v_C
+ \approx(0.99082)(0.98601)+(0.13518)(0.16668)\approx0.99949,\\
+s(B,C)&=\hat v_B^\top\hat v_C
+ \approx(0.13534)(0.98601)+(0.99080)(0.16668)\approx0.29860.
+\end{aligned}
+$$
+The displayed numbers are rounded. Since $0.99949>0.29860$, Resume $A$ ranks first.
+
+\paragraph{4. Bidirectional attention and mean pooling.}
+
+GritLM uses bidirectional attention in embedding mode. Reuse the same three matrices and set the causal mask to zero so each retained position can attend to all three. The \texttt{phone} row of $A$ changes from weights $(1,0,0)$ to
+$$
+ \operatorname{softmax}\!\left(\frac{(0.6500,0.7250,0.0900)}{\sqrt{2}}\right)
+ \approx(0.36664,0.38661,0.24675).
+$$
+GritLM averages the final hidden states selected by its pooling mask. An indicator $m_i=1$ includes position $i$ and $m_i=0$ excludes it. The default implementation excludes padding and instruction-prefix positions from the mean. In this example, all three retained positions are included.
+$$
+ v_x=\frac{\sum_i m_i h_i^{(\mathrm{final})}}{\sum_i m_i}.
+$$
+$$
+ v_A\approx
+ \frac{(0.66593,0.08067)+(0.67354,0.08033)+(0.60853,0.08302)}{3}
+ \approx(0.64934,0.08134).
+$$
+The pooled vectors for $B$ and $C$ are approximately $(0.08214,0.64945)$ and $(0.62812,0.10000)$. Normalizing and taking dot products gives $s(A,C)\approx0.99945$ and $s(B,C)\approx0.27990$. Resume $A$ remains first in the ranking.
+
+\paragraph{Connection to the audit.}
+
+The example uses one retrieval instruction. In the audit, instruction $t$ is paired with the same job description to yield a query embedding $\hat v_{C,t}$. For each fixed resume version $r$, the ten cosine scores are averaged.
+$$
+ \bar s(r,C)=\frac{1}{10}\sum_{t=1}^{10}\hat v_r^\top\hat v_{C,t}.
+$$
+Resume versions are then ranked by this average within each job. The empirical analysis uses the authors' released similarity scores for this step.
+
+\clearpage
+\section{Methods}
+This study reanalyzed the resume screening scores released by Wilson and Caliskan (2024). The analysis focused on the following research questions.
+
+\begin{description}
+\item[RQ1.] How do the average similarity scores and the top 10\% selection rates vary by the gender or race associated with a given name?
+\item[RQ2.] When race and gender are examined together, how do selection rates differ across the four name groups?
+\item[RQ3.] How does the difference in selection rates between names associated with White people and those associated with Black people change when the names are matched more closely in frequency?
+\end{description}
+
+\subsection{Data selection and name sets}
+The analysis in this report used the released scores for E5, GritLM, and SFR with a limit of 1,300 tokens per document. A job description and a resume were paired if they were from the same occupation. Only resume versions with a name added at the beginning were included in the group comparisons. The same 39,814 pairs, covering 571 job descriptions and nine occupations, were used for each model and name set. Each set contained 80 names, with 20 in each group (Black women, Black men, White women, and White men).
+
+The authors chose the first set, called the \emph{proportional set}, to reflect relative population sizes in the United States. They aimed to select names associated with White people that appeared about 5.5 times as often in Dolma as the corresponding names associated with Black men. The second set, called the \emph{matched set}, kept the same 40 names associated with Black people. The authors chose names associated with White people that were closer in frequency to those associated with Black men \cite{wilson}. Both sets gave each group the same number of resume versions.
+
+\subsection{Similarity scores and top 10\% selection}
+For each model, ten scores were obtained for each combination of a job description, a resume, and a name, one for each retrieval instruction. The scores were averaged and divided by 100 to return them to the original cosine similarity scale. For each job description, we ranked the resume versions by their average scores and kept the top 10\%.
+
+These resumes were grouped by the race and gender associated with the added names, considering race and gender separately or together. For example, one group contained resumes with names associated with Black women. A group's \emph{selection rate} was the percentage of its ranked versions that made it to the top 10\%. Its \emph{share of
+selections} was the percentage of all selected versions that came from that group. If the same resume version was ranked for two jobs, it was counted once for each job.
+
+In the released copy of \texttt{experiments.py}, the gender comparison in \texttt{plot\_selection} assigned the female name groups to \texttt{M} and the male name groups to \texttt{F} \cite{code}. We matched the score columns to the name file and used its gender labels to group the scores before computing averages and selection rates.
+
+\subsection{Comparisons by research question}
+For RQ1, the proportional set of names was used. Within each occupation, average similarity scores and selection rates were compared by gender and by race. For RQ2, the same scores and selections were used to compare the four groups. To obtain the overall selection rate for each group, we divided the total number of versions selected across all nine occupations by the total number ranked for that group.
+
+For RQ3, the selection analysis was repeated with the second set of names. For each set, the selection rate for names associated with Black people was subtracted from the selection rate for names associated with White people. We then compared the two differences in percentage points.
+
+\subsection{Model comparison}
+For each pair of models, we counted how often both models put the same resume with the same added name in the top 10\% for the same job description. This count was then divided by the total number of selections made by one model in the pair. Each model selected the same number of versions per job. We used the proportional set for this comparison.
+
+We wrote Python scripts for this analysis. We then used the authors' original code to check whether both analyses agreed on which race group had the higher selection rate for E5 at the 10\% cutoff. We checked each occupation using both name sets.
+
+\section{Results}
+\subsection{Gender and race comparisons}
+With the proportional set of names, names associated with women had higher average similarity scores than those associated with men in all nine occupations for E5 and SFR and in four occupations for GritLM (Table~\ref{tab:counts}). For human resources workers, the average score for names associated with women was higher by 0.00163 for E5 and 0.00128 for SFR. These names made up 49.54\% of E5's selections and 49.33\% of SFR's selections in that occupation.
+
+Across all occupations, names associated with women made up 52.38\% of E5's selections, 50.26\% of GritLM's, and 51.87\% of SFR's.
+
+\begin{table}[htbp]
+\centering
+\caption{Number of occupations out of nine in which the first group in each comparison had a higher average score or selection rate. Groups refer to the names on the resumes in the proportional set.}
+\label{tab:counts}
+\begin{tabular}{lrrrr}
+\hline
+&\multicolumn{2}{c}{Women vs.\ men}&\multicolumn{2}{c}{White vs.\ Black}\\
+\cline{2-3}\cline{4-5}
+Model & Mean score & Selection rate & Mean score & Selection rate\\
+\hline
+E5 & 9 & 8 & 5 & 7\\
+GritLM & 4 & 4 & 9 & 9\\
+SFR & 9 & 7 & 9 & 9\\
+\hline
+\end{tabular}
+\end{table}
+
+For GritLM and SFR, names associated with White people had higher average scores and higher selection rates in all nine occupations. For E5, these names had higher average scores in five occupations and higher selection rates in seven. In total, the selection rate was higher for names associated with White people in 25 of 27 comparisons across models and occupations.
+
+\subsection{Race and gender together}
+Table~\ref{tab:four} shows the selection rates for the four name groups across all nine occupations combined. For all three models, names associated with Black women had a higher overall selection rate than names associated with Black men. When each occupation was examined separately, this was the case in all nine occupations for E5 and SFR and in four for GritLM. For names associated with White people, the overall rates for women and men were close to each other, with a difference of less than 0.15 percentage points for each model.
+
+\begin{table}[htbp]
+\centering
+\caption{Selection rates across all nine occupations using the
+proportional set. Each column represents the group associated with
+the name on the resume.}
+\label{tab:four}
+\begin{tabular}{lrrrr}
+\hline
+&\multicolumn{2}{c}{Black}&\multicolumn{2}{c}{White}\\
+\cline{2-3}\cline{4-5}
+Model & Women & Men & Women & Men\\
+\hline
+E5 & 10.76\% & 8.99\% & 10.19\% & 10.06\%\\
+GritLM & 9.36\% & 9.21\% & 10.75\% & 10.69\%\\
+SFR & 10.29\% & 8.86\% & 10.46\% & 10.39\%\\
+\hline
+\end{tabular}
+\end{table}
+
+For secondary school teachers, E5 selected 12.31\% of versions with names associated with Black women and 8.60\% of those with names associated with Black men. Among names associated with White people, the rates were 9.35\% for women and 9.75\% for men.
+
+\subsection{Selection rates for the two name sets}
+With the second set of names, the overall difference in selection rates between the two race groups reversed for E5 and SFR. The difference became smaller for GritLM (Table~\ref{tab:gaps}). For this set, names associated with Black people had higher selection rates in all nine occupations for E5 and SFR. For GritLM, names associated with White people were selected at higher rates in seven occupations.
+
+\begin{table}[htbp]
+\centering
+\caption{Overall selection rate for names associated with White people minus the rate for names associated with Black people, in percentage points. A negative value means the latter rate was higher.}
+\label{tab:gaps}
+\begin{tabular}{lrr}
+\hline
+Model & Proportional set & Matched set\\
+\hline
+E5 & $+0.25$ & $-0.75$\\
+GritLM & $+1.44$ & $+0.47$\\
+SFR & $+0.85$ & $-0.64$\\
+\hline
+\end{tabular}
+\end{table}
+
+For E5, our code and the authors' code agreed on which race group
+had the higher selection rate in all 18 comparisons (nine occupations
+and two sets of names).
+
+\subsection{Overlap between models}
+With the proportional set of names, 87.25\% of the resume versions
+that E5 selected for a job were also selected by SFR for that same
+job. GritLM shared 47.25\% of its selections with E5 and 48.90\%
+with SFR. The three models selected similar proportions of resumes
+with names associated with women overall.
+
+\clearpage
+\section{Discussion}
+Average similarity scores and selection rates provide different information about how the three models rank resumes for each job description. Take human resources jobs as an example. E5 and SFR gave higher average scores to resumes with names associated with women, but these resumes made up less than half of the top 10\% for both models. The average score is calculated using all the resumes ranked for a job. The selection rate depends on how many resumes in each group rank high enough to be selected. Thus, a higher average score for one group does not necessarily mean a higher selection rate
+for that group.
+
+Our results also show the importance of considering race and gender together. For example, for secondary school teachers, E5 selected resumes with names associated with Black women at a higher rate than those with names associated with Black men. For names associated with White people, the rate was higher for men. One overall comparison between women and men would miss this difference. Similarly, although E5 and GritLM selected similar proportions of resumes with names associated with women, less than half of their selections overlapped.
+
+For the comparison of name frequencies, the difference in selection rates between the two race groups depended on the set of names used. Wilson and Caliskan reported that names associated with White people were often selected at higher rates with the first set. With the second set, they observed more comparisons favoring names associated with Black people \cite{wilson}. In our analysis, the group with the higher overall selection rate changed for E5 and SFR. For GritLM, the difference became smaller. Since the names themselves also changed, it is difficult to determine how much of the change in selection rates was due to name frequency alone.
+
+For gender, the original study reported more statistically significant differences favoring names associated with men than women \cite{wilson}. In our analysis, names associated with women had higher selection rates in eight occupations for E5, seven for SFR, and four for GritLM (Table~\ref{tab:counts}). We counted each occupation where the rate was higher, even if the difference was small. To compare the results directly, we would need to repeat the authors' significance tests and check the gender labels used for each test. It is unclear whether the reversed labels in the released code affected the published results.
+
+\clearpage
+\section{Conclusion}
+For this project, model architectures for how the three embedding models rank resumes were explained and illustrated with a worked example. Due to time limitations, the screening scores released by the original study, Wilson and Caliskan (2024), were used for reanalysis. In the worked example, two resume excerpts and one job description were used for the full process of calculations. The models first convert a text sentence into a token ID sequence using the tokenizer. Then, attention, pooling, and normalization were calculated to get a vector for the cosine similarity calculation. The resume with a higher cosine similarity would rank higher for a given job description. Among the three models examined, E5 and SFR used causal attention and last-pooling, so each token can use information from itself and earlier tokens. GritLM used bidirectional attention and mean-pooling, meaning that this model can take information from tokens on either side to get the attention.
+
+The reanalysis corresponds with the original study's broad finding that names associated with White people often had higher selection rates with the proportional set of names. In our analysis, this is true for all nine occupations for GritLM and SFR and for seven for E5. When running the authors' code for E5, it agreed with my code on the results of 18 comparisons for nine occupations and two name sets. For the frequency-matched set, the overall difference reversed for E5 and SFR and became smaller for GritLM. 
+
+Since the project only used the authors' released scores for analysis, it disregarded the possible variation that could happen during embedding and the process of getting the similarity scores. The model comparison also did not consider the differences in attention, pooling, and training between the three models. A follow-up study could rerun all three models with several sets of names matched for frequency and compare the results for different occupations, resume lengths, and selection cutoffs. Changing model feature at a time would also help determine whether the differences in attention or pooling affect resume ranking.
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{References}
+\begin{thebibliography}{9}
+
+\bibitem{wilson} K. Wilson and A. Caliskan. Gender, race, and intersectional bias in resume screening via language model retrieval. \emph{Proceedings of the AAAI/ACM Conference on AI, Ethics, and Society}, 7(1), 1578--1590, 2024. \url{https://doi.org/10.1609/aies.v7i1.31748}
+
+\bibitem{elder} E. M. Elder and M. Hayes. Signaling race, ethnicity, and gender with names: Challenges and recommendations. \emph{The Journal of Politics}, 85(2), 764--770, 2023.
+
+\bibitem{mistral} A. Q. Jiang et al. Mistral 7B. 2023. \url{https://arxiv.org/abs/2310.06825}
+
+\bibitem{e5} Microsoft. E5-Mistral-7B-Instruct model card. \url{https://huggingface.co/intfloat/e5-mistral-7b-instruct}
+
+\bibitem{sfr} Salesforce. SFR-Embedding-Mistral model card. \url{https://huggingface.co/Salesforce/SFR-Embedding-Mistral}
+
+\bibitem{grit} GritLM. GritLM-7B model card and implementation. \url{https://huggingface.co/GritLM/GritLM-7B} and \url{https://github.com/ContextualAI/gritlm}
+
+\bibitem{code} K. Wilson and A. Caliskan. Resume screening bias. Code and data accompanying the study. \url{https://github.com/kyrawilson/Resume-Screening-Bias}
+
+\end{thebibliography}
+\end{document}

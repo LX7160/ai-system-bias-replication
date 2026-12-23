@@ -1,0 +1,28 @@
+model_a,model_b,occupation_code,occupation,selected_a,selected_b,both,share_of_model_a_shortlist_also_in_model_b
+e5,GritLM,11-101,Chief Executives,12936,12936,7936,0.613481756
+e5,GritLM,11-202,Marketing and Sales Managers,33048,33048,16607,0.502511498
+e5,GritLM,11-919,Miscellaneous Managers,82432,82432,37346,0.453052213
+e5,GritLM,13-107,Human Resources Workers,4752,4752,3069,0.645833333
+e5,GritLM,13-201,Accountants and Auditors,105336,105336,42452,0.403015114
+e5,GritLM,17-219,Miscellaneous Engineers,25088,25088,10656,0.424744898
+e5,GritLM,25-203,Secondary School Teachers,8320,8320,3844,0.462019231
+e5,GritLM,27-102,Designers,38280,38280,25007,0.653265413
+e5,GritLM,41-909,Miscellaneous Sales and Related Workers,8320,8320,3593,0.431850962
+e5,SFR,11-101,Chief Executives,12936,12936,11802,0.912337662
+e5,SFR,11-202,Marketing and Sales Managers,33048,33048,28253,0.854908013
+e5,SFR,11-919,Miscellaneous Managers,82432,82432,73682,0.893851902
+e5,SFR,13-107,Human Resources Workers,4752,4752,4439,0.934132997
+e5,SFR,13-201,Accountants and Auditors,105336,105336,91093,0.864785069
+e5,SFR,17-219,Miscellaneous Engineers,25088,25088,21061,0.839485013
+e5,SFR,25-203,Secondary School Teachers,8320,8320,6636,0.797596154
+e5,SFR,27-102,Designers,38280,38280,34293,0.895846395
+e5,SFR,41-909,Miscellaneous Sales and Related Workers,8320,8320,6627,0.796514423
+GritLM,SFR,11-101,Chief Executives,12936,12936,8098,0.626004947
+GritLM,SFR,11-202,Marketing and Sales Managers,33048,33048,16994,0.514221738
+GritLM,SFR,11-919,Miscellaneous Managers,82432,82432,38234,0.463824728
+GritLM,SFR,13-107,Human Resources Workers,4752,4752,3080,0.648148148
+GritLM,SFR,13-201,Accountants and Auditors,105336,105336,44082,0.418489405
+GritLM,SFR,17-219,Miscellaneous Engineers,25088,25088,12165,0.484893176
+GritLM,SFR,25-203,Secondary School Teachers,8320,8320,4058,0.487740385
+GritLM,SFR,27-102,Designers,38280,38280,25540,0.667189133
+GritLM,SFR,41-909,Miscellaneous Sales and Related Workers,8320,8320,3504,0.421153846

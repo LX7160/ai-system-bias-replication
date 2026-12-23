@@ -1,0 +1,4 @@
+model,proportional_pp,matched_pp
+E5,+0.25,-0.75
+GritLM,+1.44,+0.47
+SFR,+0.85,-0.64
